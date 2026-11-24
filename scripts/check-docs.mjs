@@ -14,10 +14,23 @@ export function validateDoc(file, bytes) {
     throw new Error(`${file}: language navigation is missing or corrupted`)
   }
   if ((text.match(/^```/gm) || []).length % 2) throw new Error(`${file}: unclosed code fence`)
-  if (file === 'README.zh-CN.md') {
-    for (const heading of ['## \u5b89\u88c5\u4e0e\u751f\u6548', '## \u540c\u6b65\u884c\u4e3a', '## \u9a8c\u8bc1']) {
-      if (!text.includes(heading)) throw new Error(`${file}: missing or corrupted heading`)
-    }
+  const required = {
+    'README.md': [
+      '## Status and support', '## Requirements', '## Installation', '## Quick start',
+      '## Configuration, data and permissions', '## Upgrade and uninstall',
+      '## Limitations and troubleshooting', '## Development', '## Feedback and security',
+      '## License and third-party notices',
+    ],
+    'README.zh-CN.md': [
+      '## \u53d1\u5e03\u4e0e\u7ef4\u62a4\u72b6\u6001', '## \u73af\u5883\u8981\u6c42', '## \u5b89\u88c5',
+      '## \u5feb\u901f\u4f7f\u7528', '## \u914d\u7f6e\u3001\u6570\u636e\u4e0e\u6743\u9650',
+      '## \u5347\u7ea7\u4e0e\u5378\u8f7d', '## \u5df2\u77e5\u9650\u5236\u4e0e\u6392\u9519',
+      '## \u5f00\u53d1\u4e0e\u8be6\u7ec6\u6587\u6863', '## \u53cd\u9988\u4e0e\u5b89\u5168\u62a5\u544a',
+      '## \u8bb8\u53ef\u8bc1\u4e0e\u7b2c\u4e09\u65b9\u8bf4\u660e',
+    ],
+  }
+  for (const heading of required[file] ?? []) {
+    if (!text.includes(heading)) throw new Error(`${file}: missing or corrupted heading`)
   }
 }
 

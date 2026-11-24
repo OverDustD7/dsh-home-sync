@@ -1,29 +1,40 @@
 # dsh-home-sync
 
-[![npm version](https://img.shields.io/npm/v/dsh-home-sync)](https://www.npmjs.com/package/dsh-home-sync)
-[![GitHub](https://img.shields.io/badge/GitHub-OverDustD7%2Fdsh--home--sync-24292e)](https://github.com/OverDustD7/dsh-home-sync)
-
 English | [简体中文](README.zh-CN.md)
 
-Git-based sync for DSH configuration and Mnemon memory plugin data, with automatic two-way sync, cross-device migration, initialization backups, conflict detection, and a web UI.
+[![npm](https://img.shields.io/npm/v/dsh-home-sync)](https://www.npmjs.com/package/dsh-home-sync)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-informational)](#requirements)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![GitHub](https://img.shields.io/badge/GitHub-OverDustD7%2Fdsh--home--sync-24292e)](https://github.com/OverDustD7/dsh-home-sync)
 
-Version 0.2.1 completes the maintenance improvements and fixes gaps in history validation, initialization, and status reporting found during a second review.
+Keeps a DSH home directory — its configuration files and Mnemon memory data — in a Git repository you control, so several machines can share one setup; the web panel pulls, commits and pushes, and initialization backs up the local state before anything is replaced.
+
+## Status and support
+
+- Status: maintained.
+- Supported: DSH web profiles that provide the `webServer`, `timer` and `connection.requestRejection` host services, on Node.js 20 or newer with Git, with a Git remote you can reach.
+- Not supported: hosts or profiles that do not expose those services; the ACP, headless and SDK profiles are untested.
+- Local verification used DSH 0.1.2-rc.1, Node.js 24.20.0 and Git 2.55.0.windows.4. Other DSH releases have not been verified.
+- Current version: see the [tags](https://github.com/OverDustD7/dsh-home-sync/tags) or the npm badge above; this file does not pin a version.
+- Earlier review reports are local internal material and are not distributed with this repository. `test/` and `npm test` are the public verification entry points.
 
 ## Requirements
 
-- Node.js 20 or newer and Git.
+- Node.js 20 or newer.
+- Git on `PATH`.
 - A DSH host providing `webServer`, `timer`, and `connection.requestRejection`.
-- Local compatibility was verified with DSH 0.1.2-rc.1, Node.js 24.20.0, and Git 2.55.0.windows.4.
 
 ## Installation
 
-### From npm (recommended)
+### npm (recommended)
 
 ```powershell
 dsh plugin --profile web add dsh-home-sync
 ```
 
-Restart DSH web after the install and refresh the browser to load the UI. The published package needs no build step or third-party dependencies.
+Restart DSH web and refresh the browser. The published package needs no build step and has no third-party runtime dependencies.
+
+Success signal: after the restart the sync button is visible in the web UI, and opening it shows the panel with the current branch and status.
 
 ### From GitHub
 
@@ -31,85 +42,48 @@ Restart DSH web after the install and refresh the browser to load the UI. The pu
 dsh plugin --profile web add github:OverDustD7/dsh-home-sync
 ```
 
-### Local development (from source)
+### From a local checkout
 
 ```powershell
-dsh plugin --profile web add link:D:/Project/DSH/dsh-home-sync
+dsh plugin --profile web add link:{{CHECKOUT_PATH}}
 ```
 
-A `link:` installation reads that source directory directly: restart DSH web after backend changes and refresh the browser for UI changes.
+`{{CHECKOUT_PATH}}` is the source directory on your own machine. A `link:` install reads that directory directly: restart DSH web after backend changes and refresh the browser after UI changes.
 
-### Offline / air-gapped devices
-
-Build a tarball and copy it to the target machine:
+### Offline devices
 
 ```powershell
 npm pack --pack-destination dist
 ```
 
-On the target, run the following from the directory containing the archive:
+Copy the archive to the target machine and run this from the directory that holds it:
 
 ```powershell
-dsh plugin --profile web add ./dsh-home-sync-0.2.3.tgz
+dsh plugin --profile web add ./dsh-home-sync-{{VERSION}}.tgz
 ```
 
-If the package manager cannot install a local tarball, extract it into a permanent directory and install the extracted `package` subdirectory using `link:`. Do not use a temporary extraction directory as a permanent link target.
+If the package manager cannot install a local tarball, extract the archive into a permanent directory and install its `package` subdirectory with `link:`. Do not use a temporary extraction directory as a permanent link target.
 
-## Synchronization behavior
+## Quick start
 
-- **Pull** checks the remote and attempts a fast-forward. It fails if the branches have diverged or local changes could be overwritten, and does not create local commits. The operation explicitly disables `merge.autoStash` to avoid reporting success when restoring stashed changes produces conflicts. The index is also checked after merging.
-- If the tracking ref (`refs/dsh-home-sync/branches/<branch>`) was left corrupt by a killed host, the next sync deletes that broken ref file and re-fetches instead of failing forever; the operation message then reads "已修复损坏的跟踪引用并重新拉取。".
-- **Sync to remote** fetches and validates the remote tree, commits allowed local changes, integrates remote changes, and pushes. It retries unpublished commits even when the working tree is clean.
-- **Automatic sync** performs the full synchronization cycle at the configured interval, including checking remote changes when there are no local changes. Saving switches or the interval immediately rebuilds the scheduled tasks. Configuration saves and other write requests return a busy response while an operation is running.
-- The checked-out branch must match the configured branch. Diverged branches may be integrated with a regular Git merge. If a content conflict occurs, the plugin stops before pushing, aborts the unfinished merge, and preserves local commits. Resolve the conflict manually before retrying; the plugin does not automatically force-push.
-- Status refreshes every 15 seconds and distinguishes uncommitted files, commits to push or pull, and read failures. New directories are counted by their individual files. Ahead/behind counts reflect the most recent successful fetch.
-- Immediate feedback appears in a toast. The **Operation history** section is collapsed by default; expand it to view and copy backup paths and recovery instructions. Up to 100 recent manual and background operations are stored beside the home directory in `<DSH_HOME>.home-sync-history.json`, subject to a total size limit. These records survive restarts and are excluded from Git synchronization. They contain results, timestamps, and backup paths, not synchronized file contents. A damaged history file is preserved and reported; a history write failure does not undo a successful sync.
-- An open panel and its floating button follow host and system theme changes without losing current input or expanded sections. The current web interface uses Chinese labels.
+1. Open the panel from the sync button. It shows the current branch, uncommitted files, commits to push or pull, and the last operation result. The web interface currently uses Chinese labels.
+2. Set the branch, the automatic-sync switches and the interval, then save. Settings live at `<DSH_HOME>/dsh-home-sync.json`.
+3. Run the pull action to fast-forward the local repository to the remote.
+4. Run the sync action to commit the allowed local changes, integrate remote changes, and push.
 
-All HTTP data endpoints use the host's authentication and Host/Origin validation. The plugin does not activate without that service. POST requests accept JSON only. The UI script itself contains no user data.
+Seeing the operation toast report success and the status row settle to no pending commit, push or pull means the round completed. A non-zero count that comes back after a successful round means new local files appeared or the remote moved again.
 
-## Files included in synchronization
+## Configuration, data and permissions
 
-- `.gitignore`, `settings.yaml`, and the root `cordis.patch.yml`.
-- Under `profiles/web/`: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `cordis.yml`, `cordis.patch.yml`, and `.dsh-market/state.json`.
-- Non-hidden files under `mnemon/`, excluding path components named `data`, `state`, `credential`, `credentials`, `secret`, or `secrets`, and files ending in `.log`, `.wal`, or `.shm`.
+Data and permission summary:
 
-Credentials, sessions, attachments, and `node_modules` are not added to commits. Forbidden files already staged or tracked block synchronization.
+- Read: only the files on the allowlist below, from the DSH home directory.
+- Written: commits in the home Git repository, `<DSH_HOME>/dsh-home-sync.json`, `<DSH_HOME>.home-sync-history.json`, `<DSH_HOME>.home-sync-lock`, and initialization backups under `<DSH_HOME>.home-sync-backups/`.
+- Collected: nothing. No telemetry, no service calls; the only network traffic is the Git operations against the remotes you configure.
+- Permissions: read and write inside the DSH home and the paths beside it, and the ability to run `git` as a subprocess. Every HTTP endpoint uses the host's authentication plus Host/Origin validation; without `connection.requestRejection` the plugin does not activate. POST accepts JSON only, and the UI script carries no user data.
+- Excluded from commits: credentials, sessions, attachments, `node_modules`. A forbidden file that is already staged or tracked blocks synchronization.
 
-Before pushing, the plugin audits the commits it is about to publish, together with their trees, up to 1,000 commits: when the only push destination is also the fetch remote, it audits just the range from the fetch remote's tracking ref to HEAD — the earlier ancestors already live in that repository, so this push cannot expose them anew, and a deep history no longer blocks every push. As soon as an extra push destination is configured (it may never have received that history), the plugin falls back to auditing the full history reachable from HEAD — and it also falls back when no tracking ref exists yet. A forbidden file anywhere in the audited set blocks the push even if it has since been deleted; a set exceeding the limit must first be manually reviewed and organized into a clean synchronization history.
-
-Pushes update only the selected branch; they do not automatically follow tags or mirror other references. Pushes to multiple repositories are not a single transaction, so partial network failures may require retries. The plugin does not redact fields inside allowed files. Do not put content you do not want uploaded in synchronized configuration or memory files.
-
-Only ordinary files are accepted. Symbolic links, hard links, submodules, paths outside the home directory, Windows reserved names, and case collisions are rejected. Git hooks and commit signing still follow your Git configuration. Git subprocesses use timeouts and non-interactive credential settings.
-
-## Device initialization and recovery
-
-Both initialization modes create backups. The `merge` mode means **back up, reset, then merge manually**; it does not automatically combine two sets of memories.
-
-1. Fetch the remote into an independent temporary repository and validate target paths and file types.
-2. Check local path collisions and back up every file that may be overwritten or removed, the original Git metadata, and the plugin configuration.
-3. Verify that local files did not change during backup, apply the allowed files, and configure the target branch, origin, and upstream.
-4. Pause automatic sync and startup pull after success, allowing you to inspect the results, merge any required content manually, and re-enable automation.
-
-Initialization supports a new directory, an independent repository that has been initialized with `git init` but has no first commit, and switching an existing setup to a remote with unrelated history. A successful response includes the actual configuration, and the UI immediately updates the automatic switches. Initialization explicitly resets settings, so the current form is replaced with the server configuration.
-
-Backups are stored beside DSH_HOME at `<DSH_HOME>.home-sync-backups/init-*`, outside the synchronized working tree. With the default home directory, this resembles `~/.dsh.home-sync-backups/init-*`.
-
-| Backup entry | Contents |
-| --- | --- |
-| `files/` | Original files |
-| `repository/` | Original `.git`, including local history, index, and remote configuration |
-| `config.json` | Original plugin configuration, if it existed |
-| `manifest.json` | Target, operation state, original file existence, and checksums |
-| `MERGE.md` | Recovery instructions |
-
-Caught execution errors trigger an attempt to restore the original state. Automatic recovery cannot be guaranteed after a power failure or forced termination. Stop DSH, restore files according to the manifest, restore `repository/` as `.git`, restore the original configuration, and remove files the manifest marks as originally absent. Do not restore while DSH is writing memory data. Initialization explicitly rejects Git worktrees and linked `.git` entries.
-
-Other programs must also avoid writing synchronized files during initialization. The plugin lock coordinates its own instances; it cannot pause other plugins or manual Git operations.
-
-## Configuration and operation lock
-
-Configuration is stored at `<DSH_HOME>/dsh-home-sync.json`.
+### Settings
 
 | Setting | Purpose or constraint |
 | --- | --- |
@@ -120,35 +94,92 @@ Configuration is stored at `<DSH_HOME>/dsh-home-sync.json`.
 | `commitMessage` | Commit message, 1–1,000 characters |
 | `sshBatch` | Use SSH batch mode |
 
-The legacy `autoSyncOnStartup` setting migrates to `autoSync`. If both are present, `autoSync` takes precedence.
+The legacy `autoSyncOnStartup` setting migrates to `autoSync`; when both exist, `autoSync` wins.
 
-A damaged configuration does not fall back to defaults and enable automatic tasks. Repair or restore the JSON file, then restart DSH. Configuration writes flush a temporary file before replacing the original; initialization also creates a separate configuration backup.
+A damaged configuration does not fall back to defaults and does not switch automatic tasks on. Repair or restore the JSON file and restart DSH. Configuration writes flush a temporary file before replacing the original, and initialization keeps a separate configuration backup.
 
-The cross-process lock directory is `<DSH_HOME>.home-sync-lock`; its `owner.json` records the owner pid and start time and doubles as the heartbeat. A lock left behind by a killed process or an abrupt shutdown is taken over automatically: when the owner information is missing or corrupt, the owning process no longer exists, or the heartbeat has not been refreshed for 15 minutes, the old lock is renamed to `<DSH_HOME>.home-sync-lock.stale-<timestamp>` and the operation proceeds (the takeover is reported in the operation message). A fresh lock held by a live process still returns busy. Recover an unfinished initialization from its backup first.
+### Files included in synchronization
 
-## Verification
+- `.gitignore`, `settings.yaml`, and the root `cordis.patch.yml`.
+- Under `profiles/web/`: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `cordis.yml`, `cordis.patch.yml`, and `.dsh-market/state.json`.
+- Non-hidden files under `mnemon/`, excluding path components named `data`, `state`, `credential`, `credentials`, `secret`, or `secrets`, and files ending in `.log`, `.wal`, or `.shm`.
+
+### Publish audit
+
+Before pushing, the plugin audits the commits it is about to publish and their trees, up to 1,000 commits. When the only push destination is also the fetch remote, it audits just the range from that remote's tracking ref to HEAD, because the earlier ancestors already live in that repository. As soon as an extra push destination is configured — one that may never have received that history — it falls back to auditing the full history reachable from HEAD, and it also falls back when no tracking ref exists yet. A forbidden file anywhere in the audited set blocks the push even if it was deleted later. A set beyond the limit must first be organized into a clean history by hand.
+
+Pushes update only the selected branch; tags and other references are not followed automatically. Pushes to several repositories are not one transaction, so a partial network failure needs a retry. The plugin does not redact fields inside allowed files, so do not put content you do not want uploaded into synchronized configuration or memory files.
+
+### Operation lock
+
+The cross-process lock directory is `<DSH_HOME>.home-sync-lock`. Its `owner.json` records the owner pid and start time and doubles as the heartbeat. A lock left behind by a killed process or an abrupt shutdown is taken over automatically: when the owner information is missing or corrupt, the owning process no longer exists, or the heartbeat has not refreshed for 15 minutes, the old lock is renamed to `<DSH_HOME>.home-sync-lock.stale-<timestamp>` and the operation proceeds, reporting the takeover in its message. A fresh lock held by a live process still returns busy. Recover an unfinished initialization from its backup first.
+
+### Device initialization and backups
+
+Both initialization modes back up first. `merge` means back up, reset, then merge manually; it does not combine two sets of memories for you.
+
+1. Fetch the remote into an independent temporary repository and validate target paths and file types.
+2. Check local path collisions and back up every file that may be overwritten or removed, the original Git metadata, and the plugin configuration.
+3. Verify that local files did not change during the backup, apply the allowed files, and configure the target branch, origin and upstream.
+4. Pause automatic sync and startup pull after success, so you can inspect the result, merge anything you need by hand, and switch automation back on.
+
+Initialization supports a new directory, an independent repository initialized with `git init` but without a first commit, and switching an existing setup to a remote with unrelated history. A successful response returns the actual configuration and the UI refreshes the automatic switches immediately. Initialization is an explicit reset of the settings, so the current form is replaced with the server-side configuration.
+
+Backups are stored beside the DSH home at `<DSH_HOME>.home-sync-backups/init-*`, outside the synchronized working tree. With the default home directory this looks like `~/.dsh.home-sync-backups/init-*`.
+
+| Backup entry | Contents |
+| --- | --- |
+| `files/` | Original files |
+| `repository/` | Original `.git`, including local history, index and remote configuration |
+| `config.json` | Original plugin configuration, when it existed |
+| `manifest.json` | Target, operation state, original file existence and checksums |
+| `MERGE.md` | Recovery instructions |
+
+A caught execution error triggers an attempt to restore the original state. Recovery cannot be guaranteed after a power failure or a forced termination: stop DSH, restore the files according to the manifest, put `repository/` back as `.git`, restore the original configuration, and remove the files the manifest marks as originally absent. Do not restore while DSH is writing memory data. Initialization explicitly rejects Git worktrees and linked `.git` entries. Other programs must also stay away from the synchronized files during initialization: the plugin lock coordinates its own instances only, not other plugins or manual Git commands.
+
+## Upgrade and uninstall
+
+Upgrade: run the npm install command again, then restart DSH web. Settings, operation history, backups and the synchronized Git repository are preserved.
+
+Uninstall: remove `dsh-home-sync` from the web profile's dependencies — for example `dsh plugin --profile web remove dsh-home-sync` — and restart DSH web. Nothing else is removed automatically: `<DSH_HOME>/dsh-home-sync.json`, `<DSH_HOME>.home-sync-history.json`, `<DSH_HOME>.home-sync-lock` and `<DSH_HOME>.home-sync-backups/` stay until you delete them, and the home Git repository is left as it is.
+
+## Limitations and troubleshooting
+
+- A content conflict stops the operation before pushing, aborts the unfinished merge and keeps local commits. Resolve the conflict manually and retry; the plugin never force-pushes.
+- A tracking ref (`refs/dsh-home-sync/branches/<branch>`) left corrupt by a killed host is repaired on the next sync: the broken ref file is deleted and the remote fetched again, with the takeover reported in the operation message.
+- A damaged configuration pauses the automatic tasks instead of falling back to defaults: while it stays unreadable no schedule is registered, and an operation that reads it fails with `config-corrupt`. Repair or restore the JSON file, then restart DSH.
+- A lock held by a dead process is taken over after at most 15 minutes without a heartbeat. A live holder still answers busy — wait for that operation to finish.
+- Only ordinary files are accepted: symbolic links, hard links, submodules, paths outside the home directory, Windows reserved names and case collisions are rejected. Git hooks and commit signing still follow your Git configuration, and Git subprocesses use timeouts and non-interactive credential settings.
+- A push history deeper than 1,000 audited commits blocks publishing until it is organized by hand.
+- The audited set covers files, not field-level content; a value you committed is published as committed.
+
+Common errors:
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| No sync button after installation | DSH web was not restarted, or the host does not provide the required services | Check the host services, restart DSH web, refresh the browser |
+| Status reports a read failure | The home directory is not a Git repository with a remote yet | Run device initialization and choose the target branch |
+| An operation returns busy | Another synchronization or a configuration write is running | Wait for it to finish; stale locks are taken over automatically |
+| HTTP endpoints return 401 | The request carries no authenticated host session | Open the panel from the DSH web UI instead of calling the endpoints directly |
+
+## Development
 
 ```powershell
 npm run check
 npm test
 ```
 
-Save documentation as UTF-8. When editing it with scripts, specify UTF-8 for both reading and writing; do not rely on a system code page. `npm run check:docs` validates the README text and language links, and runs as part of `npm run check` and the normal npm packaging lifecycle. Avoid `--ignore-scripts` when packing, because it skips this check.
+`npm run check` validates the syntax of the three library modules and the README text and language links (`scripts/check-docs.mjs`); the same documentation check runs in the npm packaging lifecycle, so do not use `--ignore-scripts` when packing. Save documentation as UTF-8; scripts that edit it must specify UTF-8 for both reading and writing instead of relying on a system code page.
 
-Tests use system temporary directories, synthetic files, and local Git remotes. They do not access your real DSH home or accounts. Test repositories are retained in temporary directories for diagnosis.
+Tests use system temporary directories, synthetic files and local Git remotes; they do not touch a real DSH home or real accounts. Test repositories stay in the temporary directory for diagnosis. Browser tests use a separate temporary Chrome or Edge profile and are skipped when no supported browser is found; set `CHROME_PATH` to pick one. Host compatibility tests run only when `DSH_HOST_MODULES` names an installed DSH `node_modules/@deepseek-ai` directory, and are skipped otherwise. They build a stubbed host instance and a synthetic identity cookie, and were written against DSH 0.1.2-rc.1; a newer host may not match that stub.
 
-Browser tests use a separate temporary Chrome/Edge profile and are skipped if no supported browser is found. Set `CHROME_PATH` to select a browser. Restricted environments may require running browser tests with normal user permissions.
+## Feedback and security
 
-For host compatibility tests, `DSH_HOST_MODULES` can point to an installed DSH `node_modules/@deepseek-ai` directory. These tests are skipped if no host installation is found. They reuse the real host routing and source-validation methods with a synthetic identity-cookie implementation.
+- Issues: https://github.com/OverDustD7/dsh-home-sync/issues
+- Security: no private security channel is currently offered. Do not put credentials, tokens or personal data in a public issue; describe the affected version and file without reproducing the secret.
 
-Development and audit documentation (inspection / repair / review reports and `audit/` evidence) is kept locally as internal material and is not distributed with this repository. `test/` and `npm test` are the public, reproducible verification entry points.
+## License and third-party notices
 
-## Historical review: September 7, 2026
+License: MIT, see [LICENSE](LICENSE).
 
-**The following describes the 0.2.0 review. Its conclusion that no new high-risk defects had been found was superseded by the second review.** Development and audit reports (including the 0.2.1 second review) are kept locally as internal material and are not distributed with this repository; this section documents the earlier independent review for traceability. Immediate logs remain visually hidden; a separate collapsed operation-history section is now available.
-
-The earlier review covered `lib/index.js`, `lib/sync.js`, `lib/ui.js`, `package.json`, and `cordis.patch.yml`, comparing them with the two original reports. It reported implementations for all 17 original findings and 35 passing tests with no failures. Later independent probes found gaps that those tests did not cover.
-
-That review also restored toast feedback instead of showing a log box inside the card after saving settings. The hidden `#log` remains an `aria-live` region for screen readers. This interaction is preserved in 0.2.1.
-
-Both initialization modes still perform backup, reset, and pausing of automatic tasks; their messages explain the intended workflow. Migrating an existing device requires manually selecting content from the backup using `MERGE.md`. HTTP data endpoints require a trusted authenticated session; an unauthenticated request returning 401 is expected. Backend changes require a DSH web restart, and UI changes require a browser refresh.
+Third-party components: none. The package has no runtime dependencies.

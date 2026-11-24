@@ -1,5 +1,6 @@
-// Optional compatibility test against the locally installed host implementation.
+// Optional compatibility test against a host implementation named by DSH_HOST_MODULES.
 // Auth cookie validation is synthetic; route matching and Host/Origin checks are real.
+// Without DSH_HOST_MODULES pointing at an installed node_modules/@deepseek-ai directory the test skips.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,17 +10,31 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply } from '../lib/index.js'
 
-const modules = process.env.DSH_HOST_MODULES || 'E:/npm/npm-global/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai'
-const connectionPath = path.join(modules, 'dsh-client-connection/lib/index.js')
-const webPath = path.join(modules, 'dsh-host-webserver/lib/index.js')
-test('installed host dispatch and trust checks protect real HTTP requests, including reload', { skip: !fs.existsSync(connectionPath) || !fs.existsSync(webPath) }, async () => {
+const modules = process.env.DSH_HOST_MODULES
+const connectionPath = modules ? path.join(modules, 'dsh-client-connection/lib/index.js') : undefined
+const webPath = modules ? path.join(modules, 'dsh-host-webserver/lib/index.js') : undefined
+const hostReady = Boolean(modules) && fs.existsSync(connectionPath) && fs.existsSync(webPath)
+test('installed host dispatch and trust checks protect real HTTP requests, including reload', {
+  skip: hostReady ? false : 'set DSH_HOST_MODULES to an installed DSH node_modules/@deepseek-ai directory',
+}, async t => {
   const { HostConnectionService } = await import(pathToFileURL(connectionPath).href)
   const { WebServer } = await import(pathToFileURL(webPath).href)
-  const webServer = Object.assign(Object.create(WebServer.prototype), { exact: new Map(), prefixes: new Map(), indexTaps: [] })
+  const webServer = Object.assign(Object.create(WebServer.prototype), {
+    exact: new Map(), prefixes: new Map(), indexTaps: [], config: { host: '127.0.0.1' },
+  })
   const connection = Object.assign(Object.create(HostConnectionService.prototype), {
-    trustedHosts: [], browserAuth: { isAuthenticated(req) { return req.headers.cookie === 'synthetic-session=valid' } },
+    // The current admission path consults its owning carrier and live peer state.
+    // Keep only those constructor fields, without creating a real browser-auth owner.
+    owner: { get(name) { return name === 'webServer' ? webServer : undefined } },
+    disposed: false, peers: new Map(), browserPeer: { id: 'synthetic-browser-peer' },
+    trustedHosts: [], browserAuth: {
+      isAuthenticated(req) { return req.headers.cookie === 'synthetic-session=valid' },
+      authenticateApi() { return undefined },
+    },
   })
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-home-sync-http-'))
+  const previousHome = process.env.DSH_HOME
+  t.after(() => { if (previousHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previousHome })
   process.env.DSH_HOME = home
   fs.writeFileSync(path.join(home, 'dsh-home-sync.json'), JSON.stringify({ autoSync: false, autoPullOnStartup: false }))
   const cleanup = []
