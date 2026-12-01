@@ -12,9 +12,9 @@ Keeps a DSH home directory â€” its configuration files and Mnemon memory data â€
 ## Status and support
 
 - Status: maintained.
-- Supported: DSH web profiles that provide the `webServer`, `timer` and `connection.requestRejection` host services, on Node.js 20 or newer with Git, with a Git remote you can reach.
+- Supported: DSH web profiles providing `webServer`, `timer` and `connection`, with authenticated host routes or the legacy `connection.requestRejection` interface; Node.js 20 or newer, Git, and a reachable Git remote.
 - Not supported: hosts or profiles that do not expose those services; the ACP, headless and SDK profiles are untested.
-- Local verification used DSH 0.1.2-rc.1, Node.js 24.20.0 and Git 2.55.0.windows.4. Other DSH releases have not been verified.
+- The current host adapter has been tested in isolation against DSH 0.2.3-alpha.2; earlier releases were tested against DSH 0.1.2-rc.1. Other DSH releases have not been verified.
 - Current version: see the [tags](https://github.com/OverDustD7/dsh-home-sync/tags) or the npm badge above; this file does not pin a version.
 - Earlier review reports are local internal material and are not distributed with this repository. `test/` and `npm test` are the public verification entry points.
 
@@ -22,7 +22,7 @@ Keeps a DSH home directory â€” its configuration files and Mnemon memory data â€
 
 - Node.js 20 or newer.
 - Git on `PATH`.
-- A DSH host providing `webServer`, `timer`, and `connection.requestRejection`.
+- A DSH host providing `webServer`, `timer`, and compatible authenticated routing through `connection`.
 
 ## Installation
 
@@ -80,7 +80,7 @@ Data and permission summary:
 - Read: only the files on the allowlist below, from the DSH home directory.
 - Written: commits in the home Git repository, `<DSH_HOME>/dsh-home-sync.json`, `<DSH_HOME>.home-sync-history.json`, `<DSH_HOME>.home-sync-lock`, and initialization backups under `<DSH_HOME>.home-sync-backups/`.
 - Collected: nothing. No telemetry, no service calls; the only network traffic is the Git operations against the remotes you configure.
-- Permissions: read and write inside the DSH home and the paths beside it, and the ability to run `git` as a subprocess. Every HTTP endpoint uses the host's authentication plus Host/Origin validation; without `connection.requestRejection` the plugin does not activate. POST accepts JSON only, and the UI script carries no user data.
+- Permissions: read and write inside the DSH home and the paths beside it, and the ability to run `git` as a subprocess. Data routes require host authentication and Host/Origin validation. Newer hosts enforce authentication during routing and only admit owner peers to data operations; older hosts use `connection.requestRejection`. The plugin does not activate without a compatible authenticated routing interface. POST accepts JSON only, and the UI script carries no user data.
 - Excluded from commits: credentials, sessions, attachments, `node_modules`. A forbidden file that is already staged or tracked blocks synchronization.
 
 ### Settings
@@ -171,7 +171,7 @@ npm test
 
 `npm run check` validates the syntax of the three library modules and the README text and language links (`scripts/check-docs.mjs`); the same documentation check runs in the npm packaging lifecycle, so do not use `--ignore-scripts` when packing. Save documentation as UTF-8; scripts that edit it must specify UTF-8 for both reading and writing instead of relying on a system code page.
 
-Tests use system temporary directories, synthetic files and local Git remotes; they do not touch a real DSH home or real accounts. Test repositories stay in the temporary directory for diagnosis. Browser tests use a separate temporary Chrome or Edge profile and are skipped when no supported browser is found; set `CHROME_PATH` to pick one. Host compatibility tests run only when `DSH_HOST_MODULES` names an installed DSH `node_modules/@deepseek-ai` directory, and are skipped otherwise. They build a stubbed host instance and a synthetic identity cookie, and were written against DSH 0.1.2-rc.1; a newer host may not match that stub.
+Tests use system temporary directories, synthetic files and local Git remotes; they do not touch a real DSH home or real accounts. Test repositories stay in the temporary directory for diagnosis. Browser tests use a separate temporary Chrome or Edge profile and are skipped when no supported browser is found; set `CHROME_PATH` to pick one. Host compatibility tests run only when `DSH_HOST_MODULES` names an installed DSH `node_modules/@deepseek-ai` directory, and are skipped otherwise. They use host route and connection methods with synthetic authentication and an isolated HTTP server, rather than a live DSH profile.
 
 ## Feedback and security
 

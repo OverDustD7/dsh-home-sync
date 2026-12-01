@@ -12,9 +12,9 @@
 ## 发布与维护状态
 
 - 状态：维护中。
-- 支持：提供 `webServer`、`timer`、`connection.requestRejection` 宿主服务的 DSH web profile，Node.js 20 或更新版本，装有 Git，并能访问一个 Git 远端。
+- 支持：提供 `webServer`、`timer`、`connection` 的 DSH web profile，宿主须支持鉴权路由或旧版 `connection.requestRejection` 接口。需要 Node.js 20 或更新版本、Git 和可访问的 Git 远端。
 - 不支持：不提供上述服务的宿主或 profile；ACP、headless、SDK profile 未测试。
-- 本机验证使用 DSH 0.1.2-rc.1、Node 24.20.0、Git 2.55.0.windows.4，其他 DSH 版本未验证。
+- 当前宿主适配层已通过 DSH 0.2.3-alpha.2 的隔离测试，旧版本曾在 DSH 0.1.2-rc.1 上验证。其他 DSH 版本未验证。
 - 当前版本：见 [tags](https://github.com/OverDustD7/dsh-home-sync/tags) 或上方 npm badge，本文不写死版本号。
 - 早期复核报告是本地内部资料，不随本仓库分发；`test/` 与 `npm test` 是公开可复现的验证入口。
 
@@ -22,7 +22,7 @@
 
 - Node.js 20 或更新版本。
 - Git 在 `PATH` 中。
-- 提供 `webServer`、`timer`、`connection.requestRejection` 的 DSH 宿主。
+- 提供 `webServer`、`timer`、`connection` 且具有兼容鉴权路由的 DSH 宿主。
 
 ## 安装
 
@@ -80,7 +80,7 @@ dsh plugin --profile web add ./dsh-home-sync-{{VERSION}}.tgz
 - 读取：只读下列白名单中的文件，全部在 DSH 主目录内。
 - 写入：主目录 Git 仓库里的提交、`<DSH_HOME>/dsh-home-sync.json`、`<DSH_HOME>.home-sync-history.json`、`<DSH_HOME>.home-sync-lock`，以及主目录旁的初始化备份 `<DSH_HOME>.home-sync-backups/`。
 - 收集：没有收集。不上报数据、不调用外部服务；网络流量只有针对你配置的远端的 Git 操作。
-- 权限：需要读写 DSH 主目录及其旁路路径，并执行 `git` 子进程。所有 HTTP 接口都经过宿主身份校验与 Host/Origin 校验；缺少 `connection.requestRejection` 时插件不启用。POST 只接受 JSON，界面脚本本身不含用户数据。
+- 权限：需要读写 DSH 主目录及其旁路路径，并执行 `git` 子进程。数据接口经过宿主身份校验与 Host/Origin 校验。新版宿主在路由层鉴权，仅允许具备 owner 身份的连接操作数据；旧版沿用 `connection.requestRejection`。缺少兼容的鉴权路由时插件不启用。POST 只接受 JSON，界面脚本本身不含用户数据。
 - 不进入提交：凭据、会话、附件、`node_modules`。已暂存或已跟踪的禁止文件会阻止同步。
 
 ### 设置
@@ -171,7 +171,7 @@ npm test
 
 `npm run check` 检查三个库模块的语法与 README 正文和语言链接（`scripts/check-docs.mjs`）；同一项文档检查接入 npm 打包流程，打包时不要使用 `--ignore-scripts`。文档统一保存为 UTF-8，用脚本修改时读取与写入都显式指定 UTF-8，不依赖系统代码页。
 
-测试使用系统临时目录、虚构文件与本地 Git 远端，不访问真实 DSH 主目录或真实账号；测试仓库保留在临时目录便于诊断。浏览器测试使用独立临时 Chrome/Edge 配置，没有可用浏览器时跳过，可用 `CHROME_PATH` 指定。宿主兼容性测试只在 `DSH_HOST_MODULES` 指向已安装 DSH 的 `node_modules/@deepseek-ai` 时运行，否则跳过。测试使用桩宿主实例与虚构身份 Cookie，按 DSH 0.1.2-rc.1 编写；更新的宿主可能与这层桩不匹配。
+测试使用系统临时目录、虚构文件与本地 Git 远端，不访问真实 DSH 主目录或真实账号；测试仓库保留在临时目录便于诊断。浏览器测试使用独立临时 Chrome/Edge 配置，没有可用浏览器时跳过，可用 `CHROME_PATH` 指定。宿主兼容性测试只在 `DSH_HOST_MODULES` 指向已安装 DSH 的 `node_modules/@deepseek-ai` 时运行，否则跳过。测试使用宿主路由与连接方法、虚构身份和独立 HTTP 服务，不启动实际使用的 DSH profile。
 
 ## 反馈与安全报告
 
